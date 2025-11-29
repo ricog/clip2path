@@ -1,0 +1,51 @@
+#!/bin/bash
+# Script to convert clipboard images to file paths for terminal pasting
+# Supports both X11 and Wayland
+
+set -euo pipefail
+
+# Create temp directory if it doesn't exist
+TEMP_DIR="/tmp/clipboard-images"
+mkdir -p "$TEMP_DIR"
+
+# Generate unique filename with timestamp
+TIMESTAMP=$(date +%Y%m%d_%H%M%S_%N)
+FILE="$TEMP_DIR/clipboard_${TIMESTAMP}.png"
+
+# Detect display server and handle clipboard accordingly
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    # Wayland: use wl-paste
+    if ! command -v wl-paste &> /dev/null; then
+        echo "Error: wl-paste not found. Install with: sudo apt install wl-clipboard" >&2
+        exit 1
+    fi
+
+    # Check if clipboard contains an image
+    if wl-paste --list-types 2>/dev/null | grep -q "^image/"; then
+        wl-paste --type image/png > "$FILE" 2>/dev/null || {
+            echo "Error: Failed to paste image from clipboard" >&2
+            exit 1
+        }
+        echo -n "$FILE"
+        exit 0
+    fi
+elif [ -n "${DISPLAY:-}" ]; then
+    # X11: use xclip
+    if ! command -v xclip &> /dev/null; then
+        echo "Error: xclip not found. Install with: sudo apt install xclip" >&2
+        exit 1
+    fi
+
+    # Check if clipboard contains an image
+    if xclip -selection clipboard -t TARGETS -o 2>/dev/null | grep -q "^image/"; then
+        xclip -selection clipboard -t image/png -o > "$FILE" 2>/dev/null || {
+            echo "Error: Failed to paste image from clipboard" >&2
+            exit 1
+        }
+        echo -n "$FILE"
+        exit 0
+    fi
+fi
+
+# If no image in clipboard, exit silently (let normal paste happen)
+exit 1
